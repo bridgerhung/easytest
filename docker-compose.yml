@@ -1,5 +1,6 @@
 services:
   flask-app:
+    restart: always
     build:
       context: .
       dockerfile: Dockerfile
@@ -10,3 +11,12 @@ services:
       - MAX_CONTENT_LENGTH=${MAX_CONTENT_LENGTH:-20971520}
     ports:
       - "0.0.0.0:5000:5000" # 將容器內的 5000 映射到主機的 5000
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: "1.0"

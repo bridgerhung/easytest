@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import secrets
 import logging
+import pyexpat
 import pandas as pd
 import requests
 from threading import Thread, Timer, Lock
@@ -28,6 +29,9 @@ from config import (
 )
 from utils.file_ops import delete_old_files
 from services.processor import process_combined
+
+if pyexpat.version_info < (2, 8, 5):
+    raise RuntimeError("Expat 2.8.5 or newer is required; rebuild with the current Dockerfile")
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
@@ -260,6 +264,30 @@ def _validate_xlsx_content(path):
         names = set(zf.namelist())
         if "[Content_Types].xml" not in names or not any(name.startswith("xl/") for name in names):
             raise ValueError("檔案內容不是有效的 XLSX 格式，請重新匯出後再上傳。")
+
+        _reject_xlsx_dtd(zf)
+
+
+def _reject_xlsx_dtd(zf):
+    # Check all parts, including relationships and nonstandard extensions.
+    # Streaming Expat callbacks avoid building another in-memory document tree.
+    def reject_doctype(*_args):
+        raise ValueError("XLSX 檔案包含不允許的 XML DTD。")
+
+    for info in zf.infolist():
+        if info.is_dir():
+            continue
+        parser = pyexpat.ParserCreate()
+        parser.StartDoctypeDeclHandler = reject_doctype
+        try:
+            with zf.open(info) as part:
+                while chunk := part.read(65536):
+                    parser.Parse(chunk, False)
+                parser.Parse(b"", True)
+        except pyexpat.ExpatError:
+            # Images and other binary parts are valid XLSX contents. The Excel
+            # reader remains responsible for validating the XML it consumes.
+            continue
 
 
 def _validate_uploaded_content(path, expected_type):

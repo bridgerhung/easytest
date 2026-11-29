@@ -8,3 +8,4 @@ tests/*
 !results/.gitkeep
 CODEX.md
 refactor.md
+README.md
